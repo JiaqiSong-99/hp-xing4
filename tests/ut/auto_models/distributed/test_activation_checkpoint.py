@@ -18,9 +18,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
+import torch
 from torch import Tensor, nn
 
 
+from hyper_parallel.core.activation_memory import is_recomputing
 from hyper_parallel.core.activation_memory.wrapper import ckpt_wrapper as _checkpoint_wrapper
 from hyper_parallel.core.activation_memory.wrapper import CheckpointExcludeWrapper
 from hyper_parallel.distributed.activation_checkpoint import (
@@ -108,6 +110,44 @@ class _CheckpointableSubmodules(nn.Module):
         self.self_attn = nn.Linear(2, 2)
         self.input_layernorm = nn.LayerNorm(2)
         self.post_attention_layernorm = nn.LayerNorm(2)
+
+
+class _ReplaySensitiveRouteBlock(nn.Module):
+    """Route across a TopK boundary that intentionally moves during replay."""
+
+    def __init__(self) -> None:
+        """Create a trainable projection and record both routing decisions."""
+        super().__init__()
+        self.weight = nn.Parameter(torch.eye(2))
+        self.routes = []
+
+    def forward(self, inputs: Tensor) -> Tensor:
+        """Move the score boundary while requiring checkpoint recomputation."""
+        scores = inputs @ self.weight
+        perturbation = (
+            scores.new_tensor([[0.0, 1.0e-4]])
+            if is_recomputing()
+            else scores.new_tensor([[1.0e-4, 0.0]])
+        )
+        scores = scores + perturbation
+        indices = scores.topk(1, dim=-1).indices
+        self.routes.append(indices.detach().clone())
+        return scores.gather(1, indices).square()
+
+
+class _ReplaySensitiveRouteModel(nn.Module):
+    """One checkpointable block whose TopK controls its gradient path."""
+
+    gradient_checkpointing = False
+
+    def __init__(self) -> None:
+        """Register the route block in a discoverable repeated container."""
+        super().__init__()
+        self.layers = nn.ModuleList([_ReplaySensitiveRouteBlock()])
+
+    def forward(self, inputs: Tensor) -> Tensor:
+        """Run the only checkpointed routing block."""
+        return self.layers[0](inputs)
 
 
 class TestTransformerBlockDiscovery(unittest.TestCase):
@@ -423,6 +463,21 @@ class TestActivationCheckpointSwapInputs(unittest.TestCase):
 
                     for block in self._wrapped_blocks(model):
                         self.assertIs(block.checkpoint_kwargs["swap_inputs"], swap_inputs)
+
+    def test_full_checkpoint_reuses_forward_topk_across_replay_boundary(self):
+        """Full recomputation must not change the route selected during forward."""
+        model = _ReplaySensitiveRouteModel()
+        _apply_activation_checkpointing(model, "full")
+        inputs = torch.ones(1, 2, requires_grad=True)
+
+        model(inputs).sum().backward()
+
+        block = model.layers[0]._wrapped_module
+        self.assertEqual(len(block.routes), 2)
+        torch.testing.assert_close(block.routes[0], torch.tensor([[0]]))
+        torch.testing.assert_close(block.routes[1], block.routes[0])
+        self.assertGreater(inputs.grad[0, 0], 0)
+        self.assertEqual(inputs.grad[0, 1], 0)
 
     def test_compile_checkpoint_wrappers_omit_swap_inputs(self):
         """Compile wrappers should omit swap_inputs and report that it is disabled."""
