@@ -1,0 +1,219 @@
+# Hyper-Parallel HSDP Refactor All-in-one Rules
+
+# 1. Core Logic: hyper_parallel/core/fully_shard/
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "f-string-without-interpolation"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "missing-function-docstring"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "unsupported-binary-operation"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "wrong-import-order"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "unused-import"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "unused-argument"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "line-too-long"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "trailing-whitespace"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "inconsistent-return-statements"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "no-else-raise"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "unreachable"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "missing-final-newline"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "unnecessary-pass"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "useless-parent-delegation"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "import-outside-toplevel"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "wrong-import-position"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "protected-access"
+"hyper-parallel/hyper_parallel/core/fully_shard/"                     "unused-variable"
+"hyper-parallel/hyper_parallel/core/dtensor/"                         "protected-access"
+
+# 3. Tests fully_shard: tests/torch/fully_shard/
+"hyper-parallel/tests/torch/fully_shard/"                             "trailing-whitespace"
+"hyper-parallel/tests/torch/fully_shard/"                             "line-too-long"
+"hyper-parallel/tests/torch/fully_shard/"                             "missing-final-newline"
+"hyper-parallel/tests/torch/fully_shard/"                             "wrong-import-position"
+"hyper-parallel/tests/torch/fully_shard/"                             "protected-access"
+"hyper-parallel/tests/torch/fully_shard/"                             "unused-argument"
+"hyper-parallel/tests/torch/fully_shard/"                             "unused-variable"
+"hyper-parallel/tests/torch/fully_shard/"                             "ungrouped-imports"
+
+# 4. Tests UT: tests/ut/
+"hyper-parallel/tests/ut/"                                              "protected-access"
+"hyper-parallel/tests/ut/"                                              "import-outside-toplevel"
+"hyper-parallel/tests/ut/"                                              "unused-argument"
+"hyper-parallel/tests/ut/"                                              "unused-variable"
+"hyper-parallel/tests/ut/"                                              "unused-import"
+"hyper-parallel/tests/ut/"                                              "missing-final-newline"
+"hyper-parallel/tests/ut/"                                              "wrong-import-position"
+"hyper-parallel/tests/ut/"                                              "ungrouped-imports"
+"hyper-parallel/tests/ut/"                                              "line-too-long"
+"hyper-parallel/tests/ut/"                                              "trailing-whitespace"
+
+# 5. Tests Base HSDP: tests/torch/hsdp/
+"hyper-parallel/tests/torch/hsdp/"                                      "missing-final-newline"
+"hyper-parallel/tests/torch/hsdp/"                                      "wrong-import-position"
+"hyper-parallel/tests/torch/hsdp/"                                      "ungrouped-imports"
+"hyper-parallel/tests/torch/hsdp/"                                      "line-too-long"
+"hyper-parallel/tests/torch/hsdp/"                                      "unused-import"
+
+# 6a. DTensor — distribute_module mirrors PyTorch nn.Module internals (_parameters, _buffers, …)
+"hyper-parallel/hyper_parallel/core/dtensor/dtensor.py"               "protected-access"
+
+# 6. Existing unrelated files
+"hyper-parallel/hyper_parallel/core/dtensor/placement_types.py"         "mixed-line-endings"
+"hyper-parallel/hyper_parallel/core/shard/_op_dispatch.py"              "line-too-long"
+
+# 7. Code static analysis fixes - shard ops
+"hyper-parallel/hyper_parallel/core/shard/ops/"                         "arguments-differ"
+"hyper-parallel/hyper_parallel/core/shard/ops/"                         "line-too-long"
+
+# 9. Context Parallel tests — torch_npu and SDPA are runtime-only, not resolvable in lint env
+"hyper-parallel/tests/torch/context_parallel/"                          "no-member"
+"hyper-parallel/tests/torch/context_parallel/"                          "not-callable"
+"hyper-parallel/tests/torch/context_parallel/"                          "line-too-long"
+
+# 10. Tensor Parallel tests — test helper classes are exempt from full type hints and docstrings
+"hyper-parallel/tests/torch/tensor_parallel/"                           "missing-public-type-hints"
+"hyper-parallel/tests/torch/tensor_parallel/"                           "missing-public-docstring"
+"hyper-parallel/tests/ut/core/tensor_parallel/"                         "missing-public-type-hints"
+"hyper-parallel/tests/ut/core/tensor_parallel/"                         "missing-public-docstring"
+
+# 11. Tensor Parallel tests — protected access is intentional for testing internal counters
+"hyper-parallel/tests/torch/tensor_parallel/"                           "protected-access"
+"hyper-parallel/tests/ut/core/tensor_parallel/"                         "protected-access"
+
+# 12. Tensor Parallel tests — torch and torch_npu imports are conditionally used in distributed tests
+"hyper-parallel/tests/torch/tensor_parallel/"                           "unused-import"
+"hyper-parallel/tests/torch/tensor_parallel/"                           "consider-using-from-import"
+"hyper-parallel/tests/ut/core/tensor_parallel/"                         "consider-using-from-import"
+
+# 13. test_style.py — abstract-class-instantiated is intentional (testing abstract class behavior)
+"hyper-parallel/tests/ut/core/tensor_parallel/test_style.py"           "abstract-class-instantiated"
+
+# 14. Tensor Parallel style.py — calls private distribute_module helpers (internal API contract);
+#     distribute_module callbacks require full signatures; some parameters are intentionally unused.
+#     Leading-underscore formals in nested callbacks violate default name regex (C0103) but mark unused.
+#     unused-* : nested hooks / partition callbacks may leave formals or locals unused by design.
+"hyper-parallel/hyper_parallel/core/tensor_parallel/style.py"           "protected-access"
+"hyper-parallel/hyper_parallel/core/tensor_parallel/style.py"           "missing-public-docstring"
+"hyper-parallel/hyper_parallel/core/tensor_parallel/style.py"           "missing-public-type-hints"
+"hyper-parallel/hyper_parallel/core/tensor_parallel/style.py"           "unused-argument"
+"hyper-parallel/hyper_parallel/core/tensor_parallel/style.py"           "unused-variable"
+"hyper-parallel/hyper_parallel/core/tensor_parallel/style.py"           "unused-import"
+"hyper-parallel/hyper_parallel/core/tensor_parallel/style.py"           "invalid-name"
+
+# 15. Expert Parallel tests — torch and torch_npu imports are conditionally used in distributed tests
+"hyper-parallel/tests/torch/expert_parallel/"                           "unused-import"
+
+# 16. LlamaFactory Context Parallel — Qwen3VL-MoE CP attention keeps the native
+#     forward signature for drop-in class patching; some native-only arguments are
+#     intentionally unused because CP applies RoPE after sequence/head exchange.
+"hyper-parallel/hyper_parallel/integration/llamafactory/context_parallel/models/qwen3_vl/qwen3vl_forward.py" "unused-argument"
+"hyper-parallel/hyper_parallel/integration/llamafactory/context_parallel/models/qwen3_vl/qwen3vl_forward.py" "too-many-arguments"
+
+"hyper-parallel/hyper_parallel/core/pipeline_parallel/scheduler.py"     "unnecessary-pass"
+
+
+
+# 18. SAPP ND templates / demos
+"hyper-parallel/hyper_parallel/auto_parallel/sapp_nd/memory_estimation/demo.py"              "locally-disabled"
+"hyper-parallel/hyper_parallel/auto_parallel/sapp_nd/memory_estimation/hooks/template.py"    "locally-disabled"
+
+# 20. Trainer runtime — torch_npu is imported for torch.npu and HCCL registration side effects
+"hyper-parallel/hyper_parallel/trainer/runtime/random.py"                  "unused-import"
+
+# 21. VLM collator — __call__ must keep the callable-object instance protocol
+"hyper-parallel/hyper_parallel/data/vlm/collator.py"                      "H3607"
+
+# 22. Trainer callbacks — callback hooks share an instance-method signature so
+#     subclasses can override them uniformly even when a base hook does not use self.
+"hyper-parallel/hyper_parallel/trainer/callbacks/base.py"                  "H3607"
+
+# 23. Recipe injection DSL — its decorator owns the InjectionMeta protocol
+#     attribute attached to injected functions and consumed by the recipe parser.
+"hyper-parallel/hyper_parallel/distributed/recipe_spec.py"                "protected-access"
+
+# 24. DSA functional exports are resolved lazily by components.functional;
+#     pylint cannot infer that the exported operator proxies are callable.
+"hyper-parallel/hyper_parallel/components/modules/dsa_attention.py"        "not-callable"
+
+# 25. Codegen package — importing hyper_parallel.codegen must not pull
+#     torch/transformers (import-time isolation), so backend imports stay
+#     lazy per the AGENTS.md convention; the runtime deliberately binds
+#     _hp_* attributes on client modules; emitter-facing helpers keep
+#     native signatures (some formals unused by design); rank/config probing
+#     falls back defensively when the environment is not initialized.
+"hyper-parallel/hyper_parallel/codegen/"                                 "import-outside-toplevel"
+"hyper-parallel/hyper_parallel/codegen/"                                 "protected-access"
+"hyper-parallel/hyper_parallel/codegen/"                                 "unused-argument"
+"hyper-parallel/hyper_parallel/codegen/"                                 "broad-exception-caught"
+
+# 26. Codegen integration seams — shared native files touched by the codegen
+#     branch for the same reasons as above (architecture introspection,
+#     native-signature hooks, __dir__ dunder export).
+"hyper-parallel/hyper_parallel/distributed/_builder/applier.py"          "protected-access"
+"hyper-parallel/hyper_parallel/models/_transformers/model_builder.py"    "unused-argument"
+"hyper-parallel/hyper_parallel/components/modules/__init__.py"           "invalid-name"
+#     auto_model.from_pretrained keeps the master-era ``backend`` passthrough
+#     parameter for signature compatibility; the backend is resolved
+#     internally from force_hf/codegen.
+"hyper-parallel/hyper_parallel/models/_transformers/auto_model.py"     "unused-argument"
+
+# 27. Codegen tests — contract tests target the _hp_* installation seams on
+#     purpose; fakes keep the native signatures; the toggle test executes
+#     generated source by design. Common test-noise filters already apply via
+#     the tests/ut/ section above; only codegen-specific extras are listed.
+"hyper-parallel/tests/ut/codegen/"                                    "invalid-name"
+"hyper-parallel/tests/ut/codegen/"                                    "redefined-outer-name"
+"hyper-parallel/tests/ut/codegen/"                                    "reimported"
+"hyper-parallel/tests/ut/codegen/"                                    "exec-used"
+"hyper-parallel/tests/ut/codegen/"                                    "consider-using-from-import"
+
+# 28. Codegen reference artifacts — machine-generated modeling bundles
+#     committed as reference bundles inside the model family directories
+#     (header banner + the verbatim copied upstream source + the inline
+#     parallel patches).  The copied
+#     source keeps the upstream module name, docstrings, import layout
+#     and line lengths; hand edits would break the sha256 recorded in
+#     codegen_meta.json, so the gate filter is the seam for these.
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "line-too-long"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "invalid-name"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "unused-import"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "missing-module-docstring"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "missing-class-docstring"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "missing-function-docstring"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "useless-import-alias"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "reimported"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "consider-using-from-import"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "import-outside-toplevel"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "wrong-import-position"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "wrong-import-order"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "ungrouped-imports"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "function-redefined"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "unused-argument"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "protected-access"
+"hyper-parallel/hyper_parallel/models/qwen3_moe/generated/" "possibly-used-before-assignment"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "line-too-long"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "invalid-name"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "unused-import"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "missing-module-docstring"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "missing-class-docstring"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "missing-function-docstring"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "useless-import-alias"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "reimported"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "consider-using-from-import"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "import-outside-toplevel"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "wrong-import-position"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "wrong-import-order"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "ungrouped-imports"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "function-redefined"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "unused-argument"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "protected-access"
+"hyper-parallel/hyper_parallel/models/deepseek_v41/generated/" "possibly-used-before-assignment"
+
+# Family config adapters need Target's raw arguments: to_dict serializes live
+# objects and callables, and Target has no public raw-argument accessors.
+"hyper-parallel/hyper_parallel/trainer/config/parallelism.py" "protected-access"
+"hyper-parallel/hyper_parallel/trainer/config/resolver.py" "protected-access"
+
+# Linear replacements must preserve forward(input=...) for keyword calls and
+# the existing replacement executor's signature validation.
+"hyper-parallel/tests/ut/trainer/test_module_family_replacement.py" "redefined-builtin"
+
+# Gate subclasses and source fixtures intentionally expose different routing/input protocols.
+"hyper-parallel/hyper_parallel/components/modules/gate_family.py" "arguments-renamed"
+"hyper-parallel/tests/ut/components/modules/test_mlp_family.py" "arguments-renamed"
