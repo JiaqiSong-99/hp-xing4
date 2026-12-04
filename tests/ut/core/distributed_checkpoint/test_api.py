@@ -18,6 +18,7 @@ import importlib
 import os
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any, Optional
 from unittest.mock import Mock, patch
@@ -310,6 +311,92 @@ class TestCreatePersistProcess(unittest.TestCase):
         with self.assertRaises(AssertionError) as ctx:
             self._create(use_gloo=True, env={"MASTER_ADDR": "127.0.0.1"})
         self.assertIn("MASTER_PORT", str(ctx.exception))
+
+
+class TestAsyncSaveStartup(unittest.TestCase):
+    """Tests resource ownership while an asynchronous save is starting."""
+
+    def setUp(self) -> None:
+        """Rebuild the API module before every case."""
+        importlib.reload(planner_mod)
+        importlib.reload(api_mod)
+
+    def test_successful_start_returns_owned_resources_without_a_barrier(self) -> None:
+        """A successful start returns immediately without rank synchronization."""
+        proc = Mock()
+        thread = Mock()
+        result_queue = Mock()
+        with ExitStack() as stack:
+            barrier = stack.enter_context(patch.object(api_mod.dist, "barrier"))
+            stack.enter_context(patch.object(api_mod.dist, "get_rank", return_value=0))
+            stack.enter_context(
+                patch.object(api_mod, "build_staged_state_dict", return_value={})
+            )
+            stack.enter_context(
+                patch.object(api_mod, "_create_persist_process", return_value=proc)
+            )
+            stack.enter_context(
+                patch.object(api_mod.threading, "Thread", return_value=thread)
+            )
+            stack.enter_context(
+                patch.object(api_mod.mp, "Queue", return_value=result_queue)
+            )
+
+            response = api_mod.async_save({}, checkpoint_id="unused", no_dist=True)
+
+        proc.start.assert_called_once_with()
+        thread.start.assert_called_once_with()
+        barrier.assert_not_called()
+        self.assertIs(response.process, proc)
+        self.assertIs(response.result_queue, result_queue)
+        self.assertIs(response.join_thread, thread)
+
+    def test_startup_failure_cleans_up_before_returning_response(self) -> None:
+        """A process or result-thread startup failure releases owned resources."""
+        for stage in ("process", "thread"):
+            with self.subTest(stage=stage), ExitStack() as stack:
+                proc = Mock()
+                proc.is_alive.return_value = False
+                thread = Mock()
+                thread.is_alive.return_value = False
+                result_queue = Mock()
+                barrier = stack.enter_context(patch.object(api_mod.dist, "barrier"))
+                stack.enter_context(patch.object(api_mod.dist, "get_rank", return_value=0))
+                stack.enter_context(
+                    patch.object(api_mod, "build_staged_state_dict", return_value={})
+                )
+                stack.enter_context(
+                    patch.object(api_mod, "_create_persist_process", return_value=proc)
+                )
+                stack.enter_context(
+                    patch.object(api_mod.threading, "Thread", return_value=thread)
+                )
+                stack.enter_context(
+                    patch.object(api_mod.mp, "Queue", return_value=result_queue)
+                )
+                failure = RuntimeError("startup failed")
+                if stage == "process":
+                    proc.start.side_effect = failure
+                else:
+                    thread.start.side_effect = failure
+                    proc.is_alive.side_effect = [True, False]
+
+                with self.assertRaises(RuntimeError) as ctx:
+                    api_mod.async_save({}, checkpoint_id="unused", no_dist=True)
+
+                self.assertIs(ctx.exception, failure)
+                proc.start.assert_called_once_with()
+                thread.join.assert_not_called()
+                result_queue.close.assert_called_once_with()
+                barrier.assert_not_called()
+                if stage == "thread":
+                    thread.start.assert_called_once_with()
+                    proc.terminate.assert_called_once_with()
+                    proc.join.assert_called_once_with(5.0)
+                else:
+                    thread.start.assert_not_called()
+                    proc.terminate.assert_not_called()
+                    proc.join.assert_not_called()
 
 
 class TestSaveImplStorageComm(unittest.TestCase):
