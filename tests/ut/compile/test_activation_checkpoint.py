@@ -296,6 +296,44 @@ class TestTagging(unittest.TestCase):
             "pointwise ops prefer recompute under selective",
         )
 
+    def test_full_mode_saves_discrete_and_dynamic_shape_boundaries(self):
+        """Full remat must reuse decisions that can change routes or tensor shapes."""
+        targets = (
+            torch.ops.aten.topk.default,
+            torch.ops.aten.sort.default,
+            torch.ops.aten.sort.stable,
+            torch.ops.aten.argmax.default,
+            torch.ops.aten.max.dim,
+            torch.ops.aten.nonzero.default,
+            torch.ops.aten.masked_select.default,
+            torch.ops.aten._unique2.default,
+            torch.ops.aten.bincount.default,
+        )
+        graph = torch.fx.Graph()
+        placeholder = graph.placeholder("x")
+        nodes = [graph.call_function(target, args=(placeholder,)) for target in targets]
+        graph.output(tuple(nodes))
+        stack = {
+            "": ("root", type(nn.Module)),
+            "layers.0": ("layers.0", type(nn.Module)),
+        }
+        for node in nodes:
+            node.meta["nn_module_stack"] = stack
+            node.meta["val"] = torch.empty(1)
+        graph_module = torch.fx.GraphModule(nn.Module(), graph)
+        scope = _CheckpointScope(
+            region_fqns=frozenset({"layers.0"}), unit_fqns=frozenset({"layers.0"})
+        )
+
+        _tag_sac_policy(graph_module, PassConfig(ac_mode="full"), scope)
+
+        for node in nodes:
+            self.assertEqual(
+                node.meta["recompute"],
+                CheckpointPolicy.MUST_SAVE,
+                f"{node.target} must be stable between forward and recompute",
+            )
+
     def test_rng_op_is_saved_and_not_duplicated(self):
         """Dropout (seeded RNG) stays saved, so remat never replays it."""
         torch.manual_seed(1)

@@ -83,11 +83,35 @@ _SELECTIVE_AC_MATMUL_OPS = _existing_ops(
     _resolve_torch_op("aten._scaled_grouped_mm"),
 )
 
-# Some model implementations mutate these operator outputs in-place. Keeping
-# the output by reference would either trip SAC's version check or replay the
-# mutation on an already-mutated tensor during recomputation.
-_SELECTIVE_AC_FORCE_RECOMPUTE_OPS = _existing_ops(
-    _resolve_torch_op("aten.topk"),
+# These operators turn continuous values into discrete selections, orderings,
+# or data-dependent shapes. A numerically valid checkpoint replay may differ by
+# a few ULPs from forward, but it must not route a token to another expert or
+# change a later collective's shape. Keep their forward results in every AC
+# mode while recomputing the surrounding continuous math.
+_REPLAY_STABILITY_OP_NAMES = (
+    "aten.topk",
+    "aten.sort",
+    "aten.sort.stable",
+    "aten.kthvalue",
+    "aten.argmax",
+    "aten.argmin",
+    "aten.max.dim",
+    "aten.min.dim",
+    "aten.mode",
+    "aten.median.dim",
+    "aten.nanmedian.dim",
+    "aten.nonzero",
+    "aten.masked_select",
+    "aten._unique2",
+    "aten.unique_dim",
+    "aten.unique_consecutive",
+    "aten.bincount",
+    "aten.searchsorted.Tensor",
+    "aten.bucketize.Tensor",
+)
+
+_ACTIVATION_CHECKPOINT_REPLAY_STABILITY_OPS = _existing_ops(
+    *(_resolve_torch_op(name) for name in _REPLAY_STABILITY_OP_NAMES),
 )
 
 
@@ -161,11 +185,24 @@ def _build_selective_ac_must_save_ops():
     )
     save_ops.update(compute_ops)
     save_ops.update(comm_ops)
-    save_ops.difference_update(_SELECTIVE_AC_FORCE_RECOMPUTE_OPS)
+    save_ops.update(_ACTIVATION_CHECKPOINT_REPLAY_STABILITY_OPS)
     return frozenset(save_ops)
 
 
 _SELECTIVE_AC_MUST_SAVE_OPS = _build_selective_ac_must_save_ops()
+
+
+def _replay_stability_checkpoint_policy(
+    ctx: Any,
+    func: Any,
+    *args: Any,
+    **kwargs: Any,
+) -> CheckpointPolicy:
+    """Save discrete replay boundaries and recompute all continuous operators."""
+    del ctx, args, kwargs
+    if func in _ACTIVATION_CHECKPOINT_REPLAY_STABILITY_OPS:
+        return CheckpointPolicy.MUST_SAVE
+    return CheckpointPolicy.MUST_RECOMPUTE
 
 
 @dataclass(frozen=True)
@@ -344,8 +381,6 @@ def compile_selective_checkpoint_policy(
         The checkpoint policy for ``func``.
     """
     del ctx, args, kwargs
-    if func in _SELECTIVE_AC_FORCE_RECOMPUTE_OPS:
-        return CheckpointPolicy.MUST_RECOMPUTE
     if func in _SELECTIVE_AC_MATMUL_OPS:
         return CheckpointPolicy.MUST_SAVE
     if func in _SELECTIVE_AC_MUST_SAVE_OPS:
@@ -379,8 +414,6 @@ def _make_selective_checkpoint_policy_fn() -> Callable:
             The checkpoint policy for ``func``.
         """
         del args, kwargs
-        if func in _SELECTIVE_AC_FORCE_RECOMPUTE_OPS:
-            return CheckpointPolicy.MUST_RECOMPUTE
         if func in _SELECTIVE_AC_MATMUL_OPS:
             matmul_count = matmul_counts.get(ctx.is_recompute, 0) + 1
             matmul_counts[ctx.is_recompute] = matmul_count
@@ -649,9 +682,14 @@ def _eager_checkpoint_kwargs(swap_inputs: bool) -> dict[str, Any]:
 
     Compile mode drops ``swap_inputs`` entirely, but eager checkpointing accepts
     it in both states: ``False`` keeps ordinary recomputation, while ``True``
-    offloads the checkpoint inputs to host memory.
+    offloads the checkpoint inputs to host memory. Full recomputation still
+    saves discrete selection and data-dependent-shape boundaries so a small
+    numerical replay difference cannot change downstream execution shapes.
     """
-    return {"swap_inputs": swap_inputs}
+    return {
+        "swap_inputs": swap_inputs,
+        "policy_fn": _replay_stability_checkpoint_policy,
+    }
 
 
 def apply_submodule_checkpointing(
@@ -1007,7 +1045,7 @@ def _apply_model_adapter_regions_checkpointing(
         return model
     if hasattr(model, "gradient_checkpointing_disable"):
         model.gradient_checkpointing_disable()
-    checkpoint_kwargs = {"swap_inputs": swap_inputs} if not enable_compile else {}
+    checkpoint_kwargs = {} if enable_compile else _eager_checkpoint_kwargs(swap_inputs)
 
     module_by_fqn = dict(model.named_modules())
     roots = _select_layer_region_roots(module_by_fqn, selected_layer_fqns, recompute_spec)

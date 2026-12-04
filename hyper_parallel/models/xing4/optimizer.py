@@ -28,6 +28,7 @@ from torch import nn
 from hyper_parallel.components.modules.engram import EngramModule
 from hyper_parallel.components.modules.module_family import get_family_build_info
 from hyper_parallel.components.optim.builders import Muon
+from hyper_parallel.core.activation_memory.wrapper import ActivationWrapper
 from hyper_parallel.core.dtensor.dtensor import DTensor, distribute_tensor
 from hyper_parallel.core.dtensor.placement_types import Replicate, Shard
 from hyper_parallel.models.xing4.components.engram_optimizer import Xing4EngramOptimizer
@@ -94,7 +95,8 @@ def build_optimizer(*, model: nn.Module, muon_config: dict[str, Any], adamw_conf
     """
     options = dict(muon_config)
     attention = [module for module in model.modules()
-                 if getattr(module, "attention_type", "mla") in ("mla", "dsa")
+                 if not isinstance(module, ActivationWrapper)
+                 and getattr(module, "attention_type", "mla") in ("mla", "dsa")
                  and hasattr(module, "q_b_proj") and hasattr(module, "kv_b_proj")]
     options.update(_muon_layout_options(model, attention, muon_layout, muon_headwise))
     # The AdamW grouping matches name fragments; full names select exactly the 1-D parameters.

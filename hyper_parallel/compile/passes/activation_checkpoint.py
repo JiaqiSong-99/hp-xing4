@@ -85,8 +85,8 @@ from torch.utils.checkpoint import CheckpointPolicy
 # module-level privates because the eager module never exported them, but the
 # coupling is the point: one policy vocabulary for both modes.
 from hyper_parallel.distributed.activation_checkpoint import (
+    _ACTIVATION_CHECKPOINT_REPLAY_STABILITY_OPS,
     _SELECTIVE_AC_COMM_OP_NAMES,
-    _SELECTIVE_AC_FORCE_RECOMPUTE_OPS,
     _SELECTIVE_AC_MUST_SAVE_OPS,
     _adapter_recompute_spec,
     _existing_ops,
@@ -359,21 +359,22 @@ def _is_eligible(node: fx.Node, scope: _CheckpointScope) -> bool:
 def _make_policy_fn(pass_config: PassConfig) -> Callable[[fx.Node], CheckpointPolicy]:
     """Build the per-node policy for ``ac_mode``.
 
-    ``full`` recomputes every scoped node. ``selective`` saves the shared
-    compute/communication operator set and forces recompute only on the
-    operators the eager policy must re-replay (in-place-unsafe outputs such
-    as ``topk``); everything else prefers recompute.
+    ``full`` recomputes continuous math but saves discrete selection and
+    data-dependent-shape boundaries. ``selective`` additionally saves the
+    shared compute/communication operator set; everything else prefers
+    recompute.
     """
     if pass_config.ac_mode == "full":
-        return lambda node: CheckpointPolicy.MUST_RECOMPUTE
+        return lambda node: (
+            CheckpointPolicy.MUST_SAVE
+            if node.target in _ACTIVATION_CHECKPOINT_REPLAY_STABILITY_OPS
+            else CheckpointPolicy.MUST_RECOMPUTE
+        )
 
     must_save = _SELECTIVE_AC_MUST_SAVE_OPS
-    force_recompute = _SELECTIVE_AC_FORCE_RECOMPUTE_OPS
 
     def selective_policy(node: fx.Node) -> CheckpointPolicy:
         """Apply the shared selective-AC operator policy."""
-        if node.target in force_recompute:
-            return CheckpointPolicy.MUST_RECOMPUTE
         if node.target in must_save:
             return CheckpointPolicy.MUST_SAVE
         return CheckpointPolicy.PREFER_RECOMPUTE
