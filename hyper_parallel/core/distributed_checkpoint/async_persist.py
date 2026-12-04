@@ -26,7 +26,6 @@ import queue
 import time
 import traceback
 import multiprocessing as mp
-import threading
 from pathlib import Path
 from enum import Enum, auto
 from argparse import Namespace
@@ -245,14 +244,10 @@ class AsyncSaveResponse:
     Host staging runs synchronously before :func:`async_save` returns; only checkpoint
     **persistence** is asynchronous. ``persist_completion`` completes when the child
     process finishes :func:`_save_impl` (plan, collectives, disk I/O) and supplies
-    :class:`Metadata`. The response owns the child process, result queue and join
-    thread so a partially started save can release them before control returns.
+    :class:`Metadata`.
     """
 
     persist_completion: Future[Metadata]
-    process: Optional[mp.Process] = None
-    result_queue: Optional[mp.Queue] = None
-    join_thread: Optional[threading.Thread] = None
 
     def get_result(self, timeout: int = None) -> Optional[Metadata]:
         """Wait for the save to be persisted and return its metadata.
@@ -264,33 +259,6 @@ class AsyncSaveResponse:
             Optional[Metadata]: Metadata of the persisted checkpoint.
         """
         return self.persist_completion.result(timeout=timeout)
-
-    def abort(self, timeout: float = 5.0) -> None:
-        """Stop an in-flight save and release its parent-process resources.
-
-        A process or result thread that never started must not be joined. This
-        matters for startup recovery, where :meth:`multiprocessing.Process.start`
-        or :meth:`threading.Thread.start` is the operation that failed.
-
-        Args:
-            timeout (float): Seconds to wait for each started worker to stop.
-
-        Raises:
-            RuntimeError: If a started process or result thread does not stop.
-        """
-        try:
-            if self.process is not None and self.process.is_alive():
-                self.process.terminate()
-                self.process.join(timeout)
-                if self.process.is_alive():
-                    raise RuntimeError("async checkpoint process did not stop")
-            if self.join_thread is not None and self.join_thread.is_alive():
-                self.join_thread.join(timeout)
-                if self.join_thread.is_alive():
-                    raise RuntimeError("async checkpoint result thread did not stop")
-        finally:
-            if self.result_queue is not None:
-                self.result_queue.close()
 
 
 @dcp_timer_decorator

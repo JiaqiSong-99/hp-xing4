@@ -164,7 +164,7 @@ def _write_owner_record(state: Any, root: Path, stage: int,
             "exp_avg_sq": moments["exp_avg_sq"],
         }, temporary)
         os.replace(temporary, path)
-        record["file"] = name
+        record.update({"file": name, "sha256": _sha_file(path)})
     return record
 
 
@@ -264,8 +264,8 @@ def _validate_sparse_optimizer_hparams(state: Any, schema: dict[str, Any]) -> No
 
 
 def _validate_load_schema(state: Any, runtime: CheckpointRuntime,
-                          schema: dict[str, Any]) -> None:
-    """Validate topology, dense metadata and local owner intervals."""
+                          root: Path, schema: dict[str, Any]) -> None:
+    """Validate topology, dense metadata, owner checksums and local intervals."""
     if schema["format_version"] != _VERSION or schema["assets_digest"] != _asset_digest(state):
         raise ValueError("Host sidecar version or asset digest mismatch")
     # Row intervals are global within a pipeline stage, independent of the dense mesh.
@@ -274,6 +274,10 @@ def _validate_load_schema(state: Any, runtime: CheckpointRuntime,
     _validate_sparse_optimizer_hparams(state, schema)
     files = _validate_files(schema["files"])
     _validate_dense_metadata(runtime.step_dir, schema["dense_optimizer_keys"])
+    for entry in files:
+        path = root / entry["file"]
+        if _sha_file(path) != entry["sha256"]:
+            raise ValueError(f"Host sidecar checksum mismatch: {path}")
     for fqn, table in state.tables.items():
         stage = getattr(runtime.mesh_context, "pp_rank", 0)
         shapes = {(e["logical_rows"], e["physical_rows"], e["width"]) for e in files
@@ -313,7 +317,7 @@ def before_checkpoint_load(state: Any, runtime: CheckpointRuntime) -> HostSideca
     local_keys = frozenset()
     try:
         schema = json.loads((root / "schema.json").read_text(encoding="utf-8"))
-        _validate_load_schema(state, runtime, schema)
+        _validate_load_schema(state, runtime, root, schema)
         rank = dist.get_rank() if dist.is_initialized() else 0
         world_size = dist.get_world_size() if dist.is_initialized() else 1
         layout_changed = schema["topology"] != _topology(runtime.mesh_context)

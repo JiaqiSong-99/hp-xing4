@@ -360,8 +360,7 @@ def async_save(
         callback(Callable): Async save callback function.
 
     Returns:
-        AsyncSaveResponse: Owns the persistence future and background resources;
-            staging is synchronous.
+        AsyncSaveResponse: Contains ``persist_completion`` only; staging is synchronous.
     """
     # Copy the state_dict to cpu memory for async save
     staged = build_staged_state_dict(state_dict)
@@ -393,22 +392,10 @@ def async_save(
         args=(proc, result_queue, persist_completion, async_callback),
         name="AsyncCheckpointPersistJoin",
     )
-    response = AsyncSaveResponse(
-        persist_completion=persist_completion,
-        process=proc,
-        result_queue=result_queue,
-        join_thread=join_thread,
-    )
-    try:
-        proc.start()
-        join_thread.start()
-    except BaseException:  # Startup interrupts must release resources before propagating.
-        try:
-            response.abort()
-        except Exception:  # pylint: disable=broad-except
-            logger.exception("Failed to clean up an async checkpoint after startup failed")
-        raise
-    return response
+    proc.start()
+    join_thread.start()
+    ret = AsyncSaveResponse(persist_completion=persist_completion)
+    return ret
 
 
 def _open_checkpoint(
